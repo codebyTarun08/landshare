@@ -12,6 +12,7 @@ import {
   LandEntryInput,
   SAMPLE_LAND_ENTRIES,
   calculateLandShares,
+  scaleEntriesToTargetTotal,
 } from './utils/fractionMath';
 import { LandUnitId, RegionalUnitConfig, isRegionalUnit } from './utils/landUnits';
 import {
@@ -33,6 +34,7 @@ export default function App() {
   const [entries, setEntries] = useState<LandEntryInput[]>(() =>
     SAMPLE_LAND_ENTRIES.map((e) => ({ ...e }))
   );
+  const [customTotal, setCustomTotal] = useState<string | null>(null);
   const [externalSyncVersion, setExternalSyncVersion] = useState<number>(0);
 
   const [regionConfig, setRegionConfig] = useState<RegionalUnitConfig>(() =>
@@ -43,8 +45,8 @@ export default function App() {
   );
 
   const calculationResult = useMemo(
-    () => calculateLandShares(entries),
-    [entries]
+    () => calculateLandShares(entries, customTotal ?? undefined),
+    [entries, customTotal]
   );
 
   const handleRegionConfigChange = useCallback((next: RegionalUnitConfig) => {
@@ -55,14 +57,24 @@ export default function App() {
   const handleLoadSample = useCallback(() => {
     setTitle(DEFAULT_TITLE);
     setUnit('decimal');
+    setCustomTotal(null);
     setEntries(SAMPLE_LAND_ENTRIES.map((e) => ({ ...e })));
     setExternalSyncVersion((v) => v + 1);
   }, []);
 
   const handleClearAll = useCallback(() => {
+    setCustomTotal(null);
     setEntries([]);
     setExternalSyncVersion((v) => v + 1);
   }, []);
+
+  const handleScaleEntriesToTotal = useCallback(() => {
+    if (!customTotal || !calculationResult.isCustomTotal) return;
+    const scaled = scaleEntriesToTargetTotal(entries, customTotal);
+    setEntries(scaled);
+    setCustomTotal(null);
+    setExternalSyncVersion((v) => v + 1);
+  }, [customTotal, calculationResult.isCustomTotal, entries]);
 
   const handleAddEmptyMeasurement = useCallback(() => {
     setEntries((prev) => [
@@ -87,6 +99,7 @@ export default function App() {
       unit,
       regionName: isRegionalUnit(unit) ? regionConfig.regionName : undefined,
       totalDecimal: calculationResult.totalDecimal,
+      customTotal: calculationResult.isCustomTotal ? calculationResult.totalDecimal : undefined,
       entries: validEntries,
     });
     setHistory(updated);
@@ -95,6 +108,7 @@ export default function App() {
   const handleLoadHistoryItem = useCallback((item: SavedCalculation) => {
     setTitle(item.title);
     setUnit(item.unit);
+    setCustomTotal(item.customTotal ?? null);
     setEntries(
       item.entries.map((e, idx) => ({
         id: e.id || `loaded-${idx}`,
@@ -118,6 +132,7 @@ export default function App() {
   const handleApplyEntriesFromTool = useCallback(
     (nextTitle: string, nextEntries: LandEntryInput[]) => {
       setTitle(nextTitle);
+      setCustomTotal(null);
       setEntries(nextEntries);
       setExternalSyncVersion((v) => v + 1);
       setActiveTab('calculator');
@@ -160,6 +175,9 @@ export default function App() {
               title={title}
               unit={unit}
               regionConfig={regionConfig}
+              customTotal={customTotal}
+              onChangeCustomTotal={setCustomTotal}
+              onScaleEntriesToTotal={handleScaleEntriesToTotal}
               onOpenConverter={() => setActiveTab('converter')}
             />
 

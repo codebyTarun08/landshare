@@ -37,6 +37,7 @@ const SavedCalculationSchema = z.object({
   ]),
   regionName: z.string().optional(),
   totalDecimal: z.string(),
+  customTotal: z.string().optional(),
   entryCount: z.number(),
   entries: z.array(LandEntrySchema),
 });
@@ -72,6 +73,7 @@ export function addCalculationToHistory(record: {
   unit: LandUnitId;
   regionName?: string;
   totalDecimal: string;
+  customTotal?: string;
   entries: LandEntryInput[];
 }): SavedCalculation[] {
   const existing = loadCalculationHistory();
@@ -82,6 +84,7 @@ export function addCalculationToHistory(record: {
     unit: record.unit,
     regionName: record.regionName,
     totalDecimal: record.totalDecimal,
+    customTotal: record.customTotal?.trim() ? record.customTotal.trim() : undefined,
     entryCount: record.entries.length,
     entries: record.entries.map((e) => ({
       id: e.id,

@@ -8,6 +8,7 @@ import {
   compareLandPlots,
   decimalStringToRational,
   gcdBigInt,
+  scaleEntriesToTargetTotal,
   validateMeasurementString,
 } from './fractionMath';
 
@@ -182,4 +183,45 @@ test('compareLandPlots calculates relative percentage, ratio fraction, and diffe
   assert.equal(cmp.pairs[1].ratioFraction, '3/2');
   assert.equal(cmp.pairs[1].percentageOfBase, '150.0000%');
   assert.equal(cmp.pairs[1].differenceDisplay, '+0.2500');
+});
+
+test('calculateLandShares with custom total calculates exact shares against custom basis and tracks remaining land', () => {
+  const res = calculateLandShares(SAMPLE_LAND_ENTRIES, '4.0000');
+
+  assert.equal(res.isCustomTotal, true);
+  assert.equal(res.totalDecimal, '4.0000');
+  assert.equal(res.entriesSumDecimal, '3.1570');
+  assert.equal(res.remainingDecimal, '0.8430');
+  assert.equal(res.isOverAllocated, false);
+  // Owner 1: 0.2825 / 4.0000 = 2825 / 40000 = 113 / 1600 = 7.0625%
+  assert.equal(res.rows[0].simplifiedFractionText, '113/1600');
+  assert.equal(res.rows[0].percentageDisplay, '7.0625%');
+  // Remaining: 0.8430 / 4.0000 = 843 / 4000 = 21.0750%
+  assert.equal(res.remainingSimplifiedText, '843/4000');
+  assert.equal(res.remainingPercentageDisplay, '21.0750%');
+  assert.equal(res.allocatedPercentageDisplay, '78.9250%');
+});
+
+test('calculateLandShares with custom total smaller than entries flags over-allocation safely', () => {
+  const res = calculateLandShares(SAMPLE_LAND_ENTRIES, '2.5000');
+  assert.equal(res.isCustomTotal, true);
+  assert.equal(res.isOverAllocated, true);
+  assert.equal(res.remainingDecimal, '-0.6570');
+  assert.equal(res.allocatedPercentageDisplay, '126.2800%');
+});
+
+test('calculateLandShares handles invalid custom total without crashing', () => {
+  const res = calculateLandShares(SAMPLE_LAND_ENTRIES, '0');
+  assert.equal(res.isCustomTotal, false);
+  assert.ok(res.customTotalError);
+  assert.equal(res.totalDecimal, '3.1570');
+});
+
+test('scaleEntriesToTargetTotal rescales all valid measurements proportionally to exact target total', () => {
+  const scaled = scaleEntriesToTargetTotal(SAMPLE_LAND_ENTRIES, '6.3140');
+  const recalculated = calculateLandShares(scaled);
+  assert.equal(recalculated.totalDecimal, '6.3140');
+  assert.equal(scaled[0].measurement, '0.5650');
+  assert.equal(scaled[1].measurement, '0.2430');
+  assert.equal(scaled[3].measurement, '2.5900');
 });

@@ -50,6 +50,19 @@ export interface LandShareCalculationResult {
   invalidRowIds: Record<string, string>;
   totalDecimal: string;
   totalScaled: bigint;
+  entriesSumDecimal: string;
+  entriesSumScaled: bigint;
+  isCustomTotal: boolean;
+  customTotalError?: string;
+  remainingScaled: bigint;
+  remainingDecimal: string;
+  remainingSimplifiedFraction?: Rational;
+  remainingSimplifiedText?: string;
+  remainingCommonText?: string;
+  remainingPercentageDisplay?: string;
+  remainingPercentageNumber?: number;
+  isOverAllocated: boolean;
+  allocatedPercentageDisplay: string;
   maxPrecision: number;
   commonDenominator: bigint;
   rationalSum: Rational;
@@ -373,7 +386,10 @@ export function formatRationalPercentage(
  * Main calculation engine: computes exact total, strictly simplified fractions,
  * minimal common-denominator fractions, and exact percentages for all land measurements.
  */
-export function calculateLandShares(entries: LandEntryInput[]): LandShareCalculationResult {
+export function calculateLandShares(
+  entries: LandEntryInput[],
+  customTotalStr?: string
+): LandShareCalculationResult {
   const invalidRowIds: Record<string, string> = {};
   const parsedValid: Array<{
     entry: LandEntryInput;
@@ -394,13 +410,42 @@ export function calculateLandShares(entries: LandEntryInput[]): LandShareCalcula
     }
   });
 
+  const hasCustomInput = typeof customTotalStr === 'string' && customTotalStr.trim() !== '';
+  let customParsed: ScaledDecimal | null = null;
+  let customTotalError: string | undefined;
+
+  if (hasCustomInput) {
+    const check = validateMeasurementString(customTotalStr!, 6);
+    if (!check.valid) {
+      customTotalError = check.error ?? 'Enter a valid total land area';
+    } else {
+      customParsed = parseDecimalToScaled(customTotalStr!, 6);
+    }
+  }
+
   if (parsedValid.length === 0) {
+    const fallbackTotal = customParsed ? customParsed.normalized : '0.0000';
+    const fallbackScale = customParsed ? customParsed.scale : 4;
+    const fallbackScaled = customParsed ? customParsed.scaled : 0n;
     return {
       rows: [],
       invalidRowIds,
-      totalDecimal: '0.0000',
-      totalScaled: 0n,
-      maxPrecision: 4,
+      totalDecimal: fallbackTotal,
+      totalScaled: fallbackScaled,
+      entriesSumDecimal: formatScaledDecimal(0n, fallbackScale),
+      entriesSumScaled: 0n,
+      isCustomTotal: Boolean(customParsed),
+      customTotalError,
+      remainingScaled: fallbackScaled,
+      remainingDecimal: fallbackTotal,
+      remainingSimplifiedFraction: customParsed ? { numerator: 1n, denominator: 1n } : undefined,
+      remainingSimplifiedText: customParsed ? '1/1' : undefined,
+      remainingCommonText: customParsed ? '1/1' : undefined,
+      remainingPercentageDisplay: customParsed ? '100.0000%' : undefined,
+      remainingPercentageNumber: customParsed ? 100 : undefined,
+      isOverAllocated: false,
+      allocatedPercentageDisplay: '0.0000%',
+      maxPrecision: fallbackScale,
       commonDenominator: 1n,
       rationalSum: { numerator: 0n, denominator: 1n },
       rationalSumText: '0/1',
@@ -410,10 +455,13 @@ export function calculateLandShares(entries: LandEntryInput[]): LandShareCalcula
     };
   }
 
-  const maxPrecision = parsedValid.reduce(
+  const entriesMaxPrecision = parsedValid.reduce(
     (max, item) => Math.max(max, item.parsed.scale),
     0
   );
+  const maxPrecision = customParsed
+    ? Math.max(entriesMaxPrecision, customParsed.scale)
+    : entriesMaxPrecision;
 
   // Align every valid measurement to unified maxPrecision via exact BigInt scaling
   const aligned = parsedValid.map((item) => {
@@ -425,13 +473,28 @@ export function calculateLandShares(entries: LandEntryInput[]): LandShareCalcula
     };
   });
 
-  const totalScaled = aligned.reduce((sum, item) => sum + item.alignedValue, 0n);
-  const totalDecimal = formatScaledDecimal(totalScaled, maxPrecision);
+  const entriesSumScaled = aligned.reduce((sum, item) => sum + item.alignedValue, 0n);
+  const entriesSumDecimal = formatScaledDecimal(entriesSumScaled, entriesMaxPrecision);
 
-  // Minimal common denominator across all entries & total
+  const isCustomTotal = Boolean(customParsed);
+  const totalScaled = customParsed
+    ? customParsed.scaled * pow10BigInt(maxPrecision - customParsed.scale)
+    : entriesSumScaled;
+  const totalDecimal = customParsed
+    ? customParsed.normalized
+    : formatScaledDecimal(totalScaled, maxPrecision);
+
+  const remainingScaled = totalScaled - entriesSumScaled;
+  const remainingDecimal = formatScaledDecimal(remainingScaled, maxPrecision);
+  const isOverAllocated = remainingScaled < 0n;
+
+  // Minimal common denominator across all entries, remaining land (if any), and total
   let globalGcd = totalScaled;
   for (const item of aligned) {
     globalGcd = gcdBigInt(globalGcd, item.alignedValue);
+  }
+  if (remainingScaled !== 0n) {
+    globalGcd = gcdBigInt(globalGcd, remainingScaled);
   }
   const commonDenominator = totalScaled / globalGcd;
 
@@ -475,11 +538,38 @@ export function calculateLandShares(entries: LandEntryInput[]): LandShareCalcula
   const exactSumIsOne =
     rationalSum.numerator === 1n && rationalSum.denominator === 1n;
 
+  const remainingSimplifiedFraction =
+    remainingScaled !== 0n ? simplifyRational(remainingScaled, totalScaled) : undefined;
+  const remainingSimplifiedText = remainingSimplifiedFraction
+    ? `${remainingSimplifiedFraction.numerator.toString()}/${remainingSimplifiedFraction.denominator.toString()}`
+    : undefined;
+  const remainingCommonText =
+    remainingScaled !== 0n
+      ? `${(remainingScaled / globalGcd).toString()}/${commonDenominator.toString()}`
+      : undefined;
+  const remainingPctRaw =
+    remainingScaled !== 0n
+      ? formatRationalDecimal(remainingScaled * 100n, totalScaled, 4)
+      : undefined;
+
   return {
     rows,
     invalidRowIds,
     totalDecimal,
     totalScaled,
+    entriesSumDecimal,
+    entriesSumScaled,
+    isCustomTotal,
+    customTotalError,
+    remainingScaled,
+    remainingDecimal,
+    remainingSimplifiedFraction,
+    remainingSimplifiedText,
+    remainingCommonText,
+    remainingPercentageDisplay: remainingPctRaw ? `${remainingPctRaw}%` : undefined,
+    remainingPercentageNumber: remainingPctRaw ? Number(remainingPctRaw) : undefined,
+    isOverAllocated,
+    allocatedPercentageDisplay: formatRationalPercentage(entriesSumScaled, totalScaled, 4),
     maxPrecision,
     commonDenominator,
     rationalSum,
@@ -488,6 +578,81 @@ export function calculateLandShares(entries: LandEntryInput[]): LandShareCalcula
     displayedPercentageSum: `${formatScaledDecimal(displayedPctScaledSum, 4)}%`,
     validCount: rows.length,
   };
+}
+
+/**
+ * Proportionally rescales all valid positive plot measurements so their exact sum
+ * equals `targetTotalStr`, preserving relative shares and adjusting any 1-unit
+ * rounding remainder on the largest plot.
+ */
+export function scaleEntriesToTargetTotal(
+  entries: LandEntryInput[],
+  targetTotalStr: string
+): LandEntryInput[] {
+  const targetCheck = validateMeasurementString(targetTotalStr, 6);
+  if (!targetCheck.valid) return entries;
+
+  const targetParsed = parseDecimalToScaled(targetTotalStr, 6);
+  const validIndices: number[] = [];
+  const parsedEntries = entries.map((entry, idx) => {
+    const check = validateMeasurementString(entry.measurement, 6);
+    if (!check.valid) return null;
+    validIndices.push(idx);
+    return parseDecimalToScaled(entry.measurement, 6);
+  });
+
+  if (validIndices.length === 0) return entries;
+
+  const precision = Math.min(
+    6,
+    Math.max(
+      targetParsed.scale,
+      ...validIndices.map((i) => parsedEntries[i]!.scale)
+    )
+  );
+
+  const alignedValues = validIndices.map((i) => {
+    const p = parsedEntries[i]!;
+    return p.scaled * pow10BigInt(precision - p.scale);
+  });
+
+  const currentSum = alignedValues.reduce((acc, v) => acc + v, 0n);
+  if (currentSum <= 0n) return entries;
+
+  const targetScaled = targetParsed.scaled * pow10BigInt(precision - targetParsed.scale);
+
+  // Exact half-up BigInt scaling for each valid row
+  const scaledRows = alignedValues.map((val) => {
+    const num = val * targetScaled;
+    const q = num / currentSum;
+    const r = num % currentSum;
+    const rounded = r * 2n >= currentSum ? q + 1n : q;
+    return rounded > 0n ? rounded : 1n;
+  });
+
+  // Reconcile any +/- rounding unit onto the largest plot so the sum matches targetScaled exactly
+  const scaledSum = scaledRows.reduce((acc, v) => acc + v, 0n);
+  const diff = targetScaled - scaledSum;
+  if (diff !== 0n) {
+    let largestIdx = 0;
+    for (let i = 1; i < scaledRows.length; i++) {
+      if (scaledRows[i] > scaledRows[largestIdx]) {
+        largestIdx = i;
+      }
+    }
+    if (scaledRows[largestIdx] + diff > 0n) {
+      scaledRows[largestIdx] += diff;
+    }
+  }
+
+  const updated = entries.map((e) => ({ ...e }));
+  validIndices.forEach((entryIdx, pos) => {
+    updated[entryIdx] = {
+      ...updated[entryIdx],
+      measurement: formatScaledDecimal(scaledRows[pos], precision),
+    };
+  });
+  return updated;
 }
 
 /**

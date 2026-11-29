@@ -25,18 +25,35 @@ export function formatFullSummaryCopyText(
   meta: ExportStatementMeta
 ): string {
   const unitDef = getUnitDefinition(meta.unit);
+  const remainingLine =
+    result.isCustomTotal &&
+    result.remainingScaled > 0n &&
+    result.remainingSimplifiedText &&
+    result.remainingCommonText &&
+    result.remainingPercentageDisplay
+      ? [
+          `Unallocated / Remaining | - | ${result.remainingDecimal} | ${result.remainingSimplifiedText} | ${result.remainingCommonText} | ${result.remainingPercentageDisplay}`,
+        ]
+      : [];
+
+  const totalLine =
+    result.isCustomTotal && result.isOverAllocated
+      ? `Allocated Sum: ${result.entriesSumDecimal} ${unitDef.name} (Exceeds Custom Total ${result.totalDecimal} ${unitDef.name}) | Allocated Share: ${result.allocatedPercentageDisplay}`
+      : `Total: ${result.totalDecimal} ${unitDef.name} | Exact Rational Sum: 1/1 | Total Share: 100%`;
+
   const lines: string[] = [
     `LandShare Distribution Statement — ${meta.title || 'Land Measurement Summary'}`,
     `Unit: ${unitDef.name}${isRegionalUnit(meta.unit) ? ` (${meta.regionConfig.regionName})` : ''}`,
-    `Total Land Area: ${result.totalDecimal} ${unitDef.name}`,
+    `Total Land Area: ${result.totalDecimal} ${unitDef.name}${result.isCustomTotal ? ' (Custom Total)' : ''}`,
     '',
     'Owner | Plot | Measurement | Simplified Fraction | Common Fraction | Percentage',
     ...result.rows.map(
       (r) =>
         `${r.owner} | ${r.plotNumber || '-'} | ${r.measurementDisplay} | ${r.simplifiedFractionText} | ${r.commonFractionText} | ${r.percentageDisplay}`
     ),
+    ...remainingLine,
     '',
-    `Total: ${result.totalDecimal} ${unitDef.name} | Exact Rational Sum: ${result.rationalSumText} | Total Share: 100%`,
+    totalLine,
   ];
   return lines.join('\n');
 }
@@ -81,15 +98,40 @@ export function exportStatementToExcel(
       r.commonFractionText,
       r.percentageDisplay,
     ]),
+    ...(result.isCustomTotal &&
+    result.remainingScaled > 0n &&
+    result.remainingSimplifiedText &&
+    result.remainingCommonText &&
+    result.remainingPercentageDisplay
+      ? [
+          [
+            '',
+            'Unallocated / Remaining',
+            '-',
+            result.remainingDecimal,
+            result.remainingSimplifiedText,
+            result.remainingCommonText,
+            result.remainingPercentageDisplay,
+          ],
+        ]
+      : []),
     [],
     [
       '',
-      'Total',
+      result.isCustomTotal && result.isOverAllocated ? 'Allocated Total' : 'Total',
       '',
-      result.totalDecimal,
-      result.rationalSumText,
-      `${result.commonDenominator.toString()}/${result.commonDenominator.toString()}`,
-      '100.0000%',
+      result.isCustomTotal && result.isOverAllocated
+        ? result.entriesSumDecimal
+        : result.totalDecimal,
+      result.isCustomTotal && result.remainingScaled > 0n
+        ? '1/1'
+        : result.rationalSumText,
+      result.isCustomTotal && result.isOverAllocated
+        ? result.rationalSumText
+        : `${result.commonDenominator.toString()}/${result.commonDenominator.toString()}`,
+      result.isCustomTotal && result.isOverAllocated
+        ? result.allocatedPercentageDisplay
+        : '100.0000%',
     ],
   ];
 
@@ -175,24 +217,53 @@ export function exportStatementToPdf(
         'Share (%)',
       ],
     ],
-    body: result.rows.map((r) => [
-      String(r.index),
-      r.owner,
-      r.plotNumber || '—',
-      r.measurementDisplay,
-      r.simplifiedFractionText,
-      r.commonFractionText,
-      r.percentageDisplay,
-    ]),
+    body: [
+      ...result.rows.map((r) => [
+        String(r.index),
+        r.owner,
+        r.plotNumber || '—',
+        r.measurementDisplay,
+        r.simplifiedFractionText,
+        r.commonFractionText,
+        r.percentageDisplay,
+      ]),
+      ...(result.isCustomTotal &&
+      result.remainingScaled > 0n &&
+      result.remainingSimplifiedText &&
+      result.remainingCommonText &&
+      result.remainingPercentageDisplay
+        ? [
+            [
+              '—',
+              'Unallocated / Remaining',
+              '—',
+              result.remainingDecimal,
+              result.remainingSimplifiedText,
+              result.remainingCommonText,
+              result.remainingPercentageDisplay,
+            ],
+          ]
+        : []),
+    ],
     foot: [
       [
         '',
-        'Total Verified',
+        result.isCustomTotal && result.isOverAllocated
+          ? 'Allocated Total'
+          : 'Total Verified',
         `${result.validCount} plots`,
-        result.totalDecimal,
-        result.rationalSumText,
-        `${result.commonDenominator.toString()}/${result.commonDenominator.toString()}`,
-        '100.0000%',
+        result.isCustomTotal && result.isOverAllocated
+          ? result.entriesSumDecimal
+          : result.totalDecimal,
+        result.isCustomTotal && result.remainingScaled > 0n
+          ? '1/1'
+          : result.rationalSumText,
+        result.isCustomTotal && result.isOverAllocated
+          ? result.rationalSumText
+          : `${result.commonDenominator.toString()}/${result.commonDenominator.toString()}`,
+        result.isCustomTotal && result.isOverAllocated
+          ? result.allocatedPercentageDisplay
+          : '100.0000%',
       ],
     ],
     styles: {

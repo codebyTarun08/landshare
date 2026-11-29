@@ -27,15 +27,34 @@ export function ShareVisualization({ result, unit }: ShareVisualizationProps) {
   const [chartView, setChartView] = useState<'combined' | 'bars'>('combined');
   const unitDef = getUnitDefinition(unit);
 
-  const chartData = result.rows.map((row, idx) => ({
-    name: row.owner,
-    plotNumber: row.plotNumber,
-    value: row.percentageNumber,
-    measurement: row.measurementDisplay,
-    fraction: row.simplifiedFractionText,
-    percentageDisplay: row.percentageDisplay,
-    color: SHARE_PALETTE[idx % SHARE_PALETTE.length],
-  }));
+  const chartData = [
+    ...result.rows.map((row, idx) => ({
+      name: row.owner,
+      plotNumber: row.plotNumber,
+      value: row.percentageNumber,
+      measurement: row.measurementDisplay,
+      fraction: row.simplifiedFractionText,
+      percentageDisplay: row.percentageDisplay,
+      color: SHARE_PALETTE[idx % SHARE_PALETTE.length],
+    })),
+    ...(result.isCustomTotal &&
+    result.remainingScaled > 0n &&
+    result.remainingPercentageNumber !== undefined &&
+    result.remainingPercentageDisplay &&
+    result.remainingSimplifiedText
+      ? [
+          {
+            name: 'Unallocated / Remaining',
+            plotNumber: '',
+            value: result.remainingPercentageNumber,
+            measurement: result.remainingDecimal,
+            fraction: result.remainingSimplifiedText,
+            percentageDisplay: result.remainingPercentageDisplay,
+            color: '#CBDAD0',
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Card>

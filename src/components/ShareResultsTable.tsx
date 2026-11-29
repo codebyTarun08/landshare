@@ -120,6 +120,15 @@ export function ShareResultsTable({
         </CardContent>
       ) : (
         <div>
+          {result.isCustomTotal && result.isOverAllocated && (
+            <div
+              role="alert"
+              className="border-b border-[#FECACA] bg-[#FEF2F2] px-6 py-2.5 text-xs font-medium text-[#991B1B]"
+            >
+              Entered measurements ({result.entriesSumDecimal} {unitDef.shortLabel}) exceed the custom Total Land Area ({result.totalDecimal} {unitDef.shortLabel}) by {result.remainingDecimal.replace('-', '')} {unitDef.shortLabel}.
+            </div>
+          )}
+
           {invalidCount > 0 && (
             <div
               role="status"
@@ -201,29 +210,87 @@ export function ShareResultsTable({
                   </TableRow>
                 );
               })}
+              {result.isCustomTotal && result.remainingScaled > 0n && (
+                <TableRow
+                  data-testid="unallocated-row"
+                  className="bg-[#FAFDFB] text-[#4C6355]"
+                >
+                  <TableCell className="px-3 text-center font-mono text-xs">—</TableCell>
+                  <TableCell className="px-3">
+                    <div className="font-medium text-[#354E3F] whitespace-nowrap">
+                      Unallocated / Remaining
+                    </div>
+                    <div className="text-xs text-[#6B8575] whitespace-nowrap">
+                      Balance of custom total
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-3 text-right font-mono text-sm font-medium text-[#354E3F] tabular-nums whitespace-nowrap">
+                    {result.remainingDecimal}
+                  </TableCell>
+                  {(fractionMode === 'both' || fractionMode === 'simplified') && (
+                    <TableCell className="px-3 text-right font-mono text-sm font-medium text-[#354E3F] tabular-nums whitespace-nowrap">
+                      {result.remainingSimplifiedText}
+                    </TableCell>
+                  )}
+                  {(fractionMode === 'both' || fractionMode === 'common') && (
+                    <TableCell className="px-3 text-right font-mono text-sm text-[#4C6355] tabular-nums whitespace-nowrap">
+                      {result.remainingCommonText}
+                    </TableCell>
+                  )}
+                  <TableCell className="px-3 text-right font-mono text-sm font-medium text-[#354E3F] tabular-nums whitespace-nowrap">
+                    {result.remainingPercentageDisplay}
+                  </TableCell>
+                  <TableCell className="px-3" />
+                </TableRow>
+              )}
             </TableBody>
 
             <TableFooter>
               <TableRow className="hover:bg-[#EDF5F0]">
                 <TableCell className="px-3" />
                 <TableCell className="px-3 font-semibold text-[#14532D] whitespace-nowrap">
-                  Total ({result.validCount})
+                  {result.isCustomTotal && result.isOverAllocated
+                    ? `Allocated (${result.validCount})`
+                    : `Total (${result.validCount})`}
                 </TableCell>
                 <TableCell className="px-3 text-right font-mono text-sm font-semibold text-[#112218] tabular-nums whitespace-nowrap">
-                  {result.totalDecimal}
+                  {result.isCustomTotal && result.isOverAllocated
+                    ? result.entriesSumDecimal
+                    : result.totalDecimal}
                 </TableCell>
                 {(fractionMode === 'both' || fractionMode === 'simplified') && (
-                  <TableCell className="px-3 text-right font-mono text-sm font-semibold text-[#14532D] tabular-nums whitespace-nowrap">
-                    {result.rationalSumText}
+                  <TableCell
+                    className={cn(
+                      'px-3 text-right font-mono text-sm font-semibold tabular-nums whitespace-nowrap',
+                      result.isOverAllocated ? 'text-[#B91C1C]' : 'text-[#14532D]'
+                    )}
+                  >
+                    {result.isCustomTotal && result.remainingScaled > 0n
+                      ? '1/1'
+                      : result.rationalSumText}
                   </TableCell>
                 )}
                 {(fractionMode === 'both' || fractionMode === 'common') && (
-                  <TableCell className="px-3 text-right font-mono text-sm font-semibold text-[#14532D] tabular-nums whitespace-nowrap">
-                    {result.commonDenominator.toString()}/{result.commonDenominator.toString()}
+                  <TableCell
+                    className={cn(
+                      'px-3 text-right font-mono text-sm font-semibold tabular-nums whitespace-nowrap',
+                      result.isOverAllocated ? 'text-[#B91C1C]' : 'text-[#14532D]'
+                    )}
+                  >
+                    {result.isCustomTotal && result.isOverAllocated
+                      ? `${result.rationalSumText}`
+                      : `${result.commonDenominator.toString()}/${result.commonDenominator.toString()}`}
                   </TableCell>
                 )}
-                <TableCell className="px-3 text-right font-mono text-sm font-semibold text-[#14532D] tabular-nums whitespace-nowrap">
-                  100.0000%
+                <TableCell
+                  className={cn(
+                    'px-3 text-right font-mono text-sm font-semibold tabular-nums whitespace-nowrap',
+                    result.isOverAllocated ? 'text-[#B91C1C]' : 'text-[#14532D]'
+                  )}
+                >
+                  {result.isCustomTotal && result.isOverAllocated
+                    ? result.allocatedPercentageDisplay
+                    : '100.0000%'}
                 </TableCell>
                 <TableCell className="px-3" />
               </TableRow>
@@ -231,13 +298,30 @@ export function ShareResultsTable({
           </Table>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EBF2ED] bg-[#FAFDFB] px-6 py-3 text-xs text-[#4C6355]">
-            <span>
-              Exact rational sum verified:{' '}
-              <strong className="font-mono font-semibold text-[#14532D]">
-                {result.rationalSumText} = 1 (100%)
-              </strong>
-            </span>
-            {result.displayedPercentageSum !== '100.0000%' && (
+            {result.isCustomTotal && result.isOverAllocated ? (
+              <span>
+                Allocated sum:{' '}
+                <strong className="font-mono font-semibold text-[#B91C1C]">
+                  {result.rationalSumText} ({result.allocatedPercentageDisplay})
+                </strong>{' '}
+                against custom total {result.totalDecimal} {unitDef.shortLabel}
+              </span>
+            ) : result.isCustomTotal && result.remainingScaled > 0n ? (
+              <span>
+                Plots ({result.allocatedPercentageDisplay}) + Remaining ({result.remainingPercentageDisplay}) ={' '}
+                <strong className="font-mono font-semibold text-[#14532D]">
+                  1/1 (100%)
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Exact rational sum verified:{' '}
+                <strong className="font-mono font-semibold text-[#14532D]">
+                  {result.rationalSumText} = 1 (100%)
+                </strong>
+              </span>
+            )}
+            {!result.isCustomTotal && result.displayedPercentageSum !== '100.0000%' && (
               <span className="font-mono tabular-nums">
                 Sum of 4-decimal rounded display percentages: {result.displayedPercentageSum} (display rounding only)
               </span>

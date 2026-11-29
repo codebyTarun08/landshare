@@ -67,9 +67,15 @@ export function PrintableStatement({
           </div>
         </div>
         <div>
-          <div className="text-xs text-[#4C6355]">Verified Share Sum</div>
+          <div className="text-xs text-[#4C6355]">
+            {result.isCustomTotal && result.remainingScaled !== 0n
+              ? 'Allocated Share'
+              : 'Verified Share Sum'}
+          </div>
           <div className="mt-1 font-mono text-lg font-bold tabular-nums">
-            100.0000% ({result.rationalSumText})
+            {result.isCustomTotal && result.remainingScaled !== 0n
+              ? `${result.allocatedPercentageDisplay} (${result.rationalSumText})`
+              : `100.0000% (${result.rationalSumText})`}
           </div>
         </div>
       </div>
@@ -112,25 +118,53 @@ export function PrintableStatement({
               </td>
             </tr>
           ))}
+          {result.isCustomTotal && result.remainingScaled > 0n && (
+            <tr className="border-b border-[#D8E4DC] bg-[#FAFDFB] text-[#4C6355]">
+              <td className="px-3 py-2 text-center font-mono">—</td>
+              <td className="px-3 py-2 font-medium">Unallocated / Remaining</td>
+              <td className="px-3 py-2 font-mono text-xs">—</td>
+              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                {result.remainingDecimal}
+              </td>
+              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                {result.remainingSimplifiedText}
+              </td>
+              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                {result.remainingCommonText}
+              </td>
+              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                {result.remainingPercentageDisplay}
+              </td>
+            </tr>
+          )}
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-[#112218] bg-[#EDF5F0] font-semibold">
             <td />
             <td className="px-3 py-2.5" colSpan={2}>
-              Total Verified
+              {result.isCustomTotal && result.isOverAllocated
+                ? 'Allocated Total'
+                : 'Total Verified'}
             </td>
             <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-              {result.totalDecimal}
+              {result.isCustomTotal && result.isOverAllocated
+                ? result.entriesSumDecimal
+                : result.totalDecimal}
             </td>
             <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-              {result.rationalSumText}
+              {result.isCustomTotal && result.remainingScaled > 0n
+                ? '1/1'
+                : result.rationalSumText}
             </td>
             <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-              {result.commonDenominator.toString()}/
-              {result.commonDenominator.toString()}
+              {result.isCustomTotal && result.isOverAllocated
+                ? result.rationalSumText
+                : `${result.commonDenominator.toString()}/${result.commonDenominator.toString()}`}
             </td>
             <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-              100.0000%
+              {result.isCustomTotal && result.isOverAllocated
+                ? result.allocatedPercentageDisplay
+                : '100.0000%'}
             </td>
           </tr>
         </tfoot>
